@@ -1,5 +1,7 @@
 # Pradakshina counter (web)
 
+Live: https://adithyareddy7619.github.io/pradakshina/
+
 A web page that counts pradakshinas with the phone's motion sensors. Nothing to install, no server code, no data collected.
 
 - `index.html`: the counter
