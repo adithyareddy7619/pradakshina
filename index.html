@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Pradakshina counter</title>
+<meta name="description" content="Counts your pradakshinas while you walk. Nothing to install.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f6b91f">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='12' fill='none' stroke='%23b3122a' stroke-width='5'/%3E%3C/svg%3E">
+<style>
+*{box-sizing:border-box;margin:0;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%;overscroll-behavior:none}
+body{background:#f6b91f;color:#3a0a12;font:18px/1.45 ui-rounded,system-ui,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+.page{min-height:100%;max-width:480px;margin:auto;padding:max(24px,env(safe-area-inset-top)) 20px max(24px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:20px}
+h1{font-size:30px;line-height:1.1}
+button{font-family:inherit;font-weight:600;font-size:18px;line-height:1.2;min-height:52px;border-radius:14px;border:2px solid #b3122a;background:none;color:inherit;padding:8px 12px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+button.go{background:#b3122a;color:#fff;font-size:24px;min-height:72px}
+button[aria-pressed=true]{background:#b3122a;color:#fff}
+:focus-visible{outline:3px solid currentColor;outline-offset:3px}
+#num{display:grid;grid-template-columns:64px 1fr 64px;align-items:center;text-align:center}
+#num input{font-family:inherit;font-weight:700;font-size:88px;line-height:1;width:100%;border:0;background:none;color:inherit;text-align:center;-moz-appearance:textfield;padding:0}
+#num input::-webkit-inner-spin-button{display:none}
+#num button{font-size:30px;padding:0}
+#quick{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+ol{padding-left:1.3em;display:grid;gap:6px}
+.note{background:#ffd461;border-radius:14px;padding:12px 14px}
+small{font-size:15px}
+#walk,#done{position:fixed;inset:0;background:#000;color:#ffe9c4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;text-align:center;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
+#ring{width:min(76vw,46vh);aspect-ratio:1;position:relative;display:grid;place-content:center}
+#ring svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(90deg)}
+#count{font-size:min(30vw,18vh);font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+#say{min-height:3em;max-width:22em}
+#hint{opacity:.75;font-size:15px}
+#menu{position:absolute;inset:auto 0 0;background:#3a0a12;padding:20px 20px max(24px,env(safe-area-inset-bottom));display:grid;grid-template-columns:1fr 1fr;gap:12px;touch-action:manipulation}
+#menu button{border-color:#f6b91f;min-height:64px}
+#menu .wide{grid-column:1/-1}#menu .go{background:#f6b91f;color:#3a0a12}
+#done{background:#b3122a;color:#fff}#done b{font-size:min(38vw,24vh);line-height:1}#done button{border-color:#fff;width:100%;max-width:340px}
+</style></head><body>
+<main class="page" id="home">
+  <h1>Pradakshina counter</h1>
+  <p>Counts your rounds while you walk. Choose how many:</p>
+  <div id="num"><button id="less" aria-label="One less">−</button><input id="target" type="number" inputmode="numeric" min="1" max="1008" value="108" aria-label="Number of rounds"><button id="more" aria-label="One more">+</button></div>
+  <div id="quick"></div>
+  <button class="go" id="start">Start</button>
+  <button id="resume" hidden></button>
+  <div class="row"><span>Bell for each round<br><small id="bellNote"></small></span><button id="bell" aria-pressed="true">On</button></div>
+  <p class="note" id="msg" role="alert" hidden></p>
+  <ol>
+    <li>Stand where you want to begin and tap Start. Allow motion access if asked.</li>
+    <li>Put the phone straight in your pocket or bag. The page keeps itself awake and ignores touches.</li>
+    <li>Start walking when you get the signal. You get a short signal for every round and a long one at the end.</li>
+  </ol>
+  <p><small>Just don't press the side button: a locked phone can't count. If it happens, unlock it and the page helps you add the missed rounds. Nothing about you or your walk leaves this phone.</small></p>
+</main>
+<section id="walk" hidden>
+  <div id="ring"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" fill="none" stroke="#33151a" stroke-width="5"/><circle id="arc" cx="50" cy="50" r="46" fill="none" stroke="#f6b91f" stroke-width="5" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100"/></svg>
+    <div id="count" aria-live="polite">0</div><div id="of"></div></div>
+  <p id="say"></p>
+  <p id="hint">Screen is locked against touches. Hold for 2 seconds for options.</p>
+  <div id="menu" hidden><p class="wide" id="why" role="alert" hidden></p><button class="wide" id="missed" hidden></button><button id="minus">Remove a round</button><button id="plus">Add a round</button><button class="wide" id="end">End now</button><button class="go wide" id="back">Keep walking</button></div>
+</section>
+<section id="done" hidden><b id="total"></b><p id="doneText"></p><p>You can close this page now.</p><button id="again">Start again</button></section>
+<script>
+/* Counts rounds from a heading in degrees. Same logic as RoundCounter.swift. */
+class RoundCounter{
+  constructor(){Object.assign(this,{count:0,heading:0,walking:false,dir:1,pts:[],last:null,act:0,rate:0,walked:0,spin:0,end:null,start:null,sum:0,num:0,marks:[],facing:0,compared:false,spun:false,roundTime:0,tail:0,threshold:330,wLast:0,wHit:null})}
+  get first(){return this.roundTime===0}
+  get corrected(){return this.heading+this.spin}
+  get turned(){return this.start===null?0:this.dir*(this.corrected-this.start)}
+  process(t,raw,acc){
+    if(this.last===null){this.last=t;this.heading=raw;return false}
+    const dt=t-this.last;if(dt<=0)return false;this.last=t;
+    const b=this.heading;
+    this.heading+=(raw-b)*(1-Math.exp(-dt/.7));
+    this.act+=(acc-this.act)*(1-Math.exp(-dt));
+    this.rate+=((this.heading-b)/dt-this.rate)*(1-Math.exp(-dt));
+    this.walking=this.act>.03||Math.abs(this.rate)>5;
+    if(this.walking)this.walked+=dt;
+    if(this.start===null){
+      if(this.walking&&this.walked>.5){this.sum+=this.heading;this.num++;if(this.walked>=2.5)this.start=this.sum/this.num}
+      return false}
+    const e=this.end,p=this.pts[this.pts.length-1];
+    if(e&&(t>e.by||(e.cw?this.corrected>=e.h:this.corrected<=e.h)))this.end=null;
+    if(!this.end&&(!p||t-p.t>=.2)){this.pts.push({t,h:this.corrected});this.removeSpin(t)}
+    if(this.first)this.dir=this.corrected>=this.start?1:-1;
+    if(!this.compared)this.compare();
+    return this.check();
+  }
+  compare(){
+    const m=this.marks;while(this.turned>=(m.length+1)*45)m.push(this.walked);
+    if(this.first||m.length<14)return;
+    this.compared=true;
+    const x=[1,2,3,4,5].map(i=>m[i+8]-m[i]).sort((a,b)=>a-b);
+    this.roundTime=Math.min(this.spun?x[0]:x[2],1.2*this.roundTime);
+    this.tail=Math.min(Math.max(this.roundTime-this.facing,0),.3*this.roundTime);this.wLast=this.roundTime;
+  }
+  check(){
+    if(this.turned<this.threshold){if(this.turned<this.threshold-30)this.wHit=null;return false}
+    if(this.wHit===null)this.wHit=this.walked;
+    const since=this.walked-this.wLast,at=this.wHit,r=this.pts.find(p=>p.t>=this.last-2.5);
+    if(r&&Math.abs(this.corrected-r.h)>120)return false;
+    if(this.first){
+      if(since<4||this.walked-at<.09*at-1)return false;
+      this.facing=at;this.roundTime=since;this.tail=since*30/360;
+    }else{
+      if(since<.5*this.roundTime)return false;
+      const pace=(at-this.wLast)/Math.max(this.roundTime-this.tail,1);
+      if(this.walked-at<this.tail*Math.min(Math.max(pace,.5),1.3))return false;
+    }
+    this.count++;this.threshold+=360;this.wLast=this.walked;this.wHit=null;return true;
+  }
+  removeSpin(now){
+    const win=Math.min(6,Math.max(5,.3*this.roundTime));this.pts=this.pts.filter(p=>p.t>=now-win);
+    const h=this.pts.map(p=>p.h);if(!h.length)return;
+    const lo=Math.min(...h),hi=Math.max(...h);let from;
+    if(this.corrected-lo>=300){this.spin-=360;from=lo}else if(hi-this.corrected>=300){this.spin+=360;from=hi}else return;
+    this.pts.length=h.lastIndexOf(from)+1;this.end={h:from,cw:from===lo,by:now+5};
+    if(!this.compared)this.spun=true;if(this.turned<this.threshold)this.wHit=null;
+  }
+}
+
+/* Phone attitude to a continuous clockwise heading. Same method as HeadingTracker.swift. */
+class HeadingTracker{
+  constructor(){this.ref=null;this.prev=null;this.base=0;this.deg=0}
+  static mul(a,b){return[a[0]*b[0]-a[1]*b[1]-a[2]*b[2]-a[3]*b[3],a[0]*b[1]+a[1]*b[0]+a[2]*b[3]-a[3]*b[2],a[0]*b[2]-a[1]*b[3]+a[2]*b[0]+a[3]*b[1],a[0]*b[3]+a[1]*b[2]-a[2]*b[1]+a[3]*b[0]]}
+  static inv(a){return[a[0],-a[1],-a[2],-a[3]]}
+  static twist(q){const d=-2*Math.atan2(q[3],q[0])*180/Math.PI;return d-360*Math.round(d/360)}
+  static fromEvent(alpha,beta,gamma){ // browser angles: about z, then x, then y
+    const h=Math.PI/360,M=HeadingTracker.mul,s=Math.sin,c=Math.cos;
+    return M(M([c(alpha*h),0,0,s(alpha*h)],[c(beta*h),s(beta*h),0,0]),[c(gamma*h),0,s(gamma*h),0]);
+  }
+  update(q){
+    const T=HeadingTracker;
+    if(!this.ref){this.ref=this.prev=q;return 0}
+    const rel=T.mul(q,T.inv(this.ref)),prev=this.prev;this.prev=q;
+    if(rel[0]**2+rel[3]**2<.25){this.deg+=T.twist(T.mul(q,T.inv(prev)));this.base=this.deg;this.ref=q}
+    else{const w=this.base+T.twist(rel);this.deg=w+360*Math.round((this.deg-w)/360)}
+    return this.deg;
+  }
+}
+/* PAGE */
+{
+  const $=i=>document.getElementById(i),store={get:k=>{try{return localStorage.getItem('pk-'+k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem('pk-'+k,v)}catch{}}};
+  const canVibrate='vibrate'in navigator&&/Android/i.test(navigator.userAgent),READY=6;
+  let app,track,on=false,stage='home',target=108,acc=0,hiddenAt=0,lock=null,audio=null,timer=0,seen=false,lastUI=0,bell=store.get('bell')!=='off',menuTimer=0;
+
+  // Bell: struck metal is a few tones that aren't quite in tune, dying at different speeds.
+  function ring(loud,len,at=0){
+    if(!bell||!audio)return;
+    const t=audio.currentTime+at,out=audio.createGain();out.gain.value=loud;out.connect(audio.destination);
+    for(const[f,g,d]of[[620,.5,1],[1240,.3,.7],[1493,.25,.5],[1922,.2,.35],[2790,.12,.2]]){
+      const o=audio.createOscillator(),v=audio.createGain();o.frequency.value=f;
+      v.gain.setValueAtTime(0,t);v.gain.linearRampToValueAtTime(g,t+.004);v.gain.exponentialRampToValueAtTime(.0001,t+len*d);
+      o.connect(v).connect(out);o.start(t);o.stop(t+len*d+.05);
+    }
+  }
+  const buzz=p=>{if(canVibrate)navigator.vibrate(p)};
+  const signal={go(){ring(.6,.8);buzz(250)},round(){ring(.6,.9);buzz(300)},
+    done(){for(const s of[0,.9,1.8])ring(.8,1.4,s);ring(.9,5,2.7);buzz([1200,100,1200,100,1500])}};
+  function openAudio(){
+    try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{} // rings even with the silent switch on
+    const A=window.AudioContext||window.webkitAudioContext;if(!A)return;
+    audio??=new A();audio.resume?.();
+  }
+  async function stayAwake(){try{lock=await navigator.wakeLock.request('screen');return true}catch{return false}}
+
+  const say=t=>$('say').textContent=t,warn=t=>{$('msg').textContent=t;$('msg').hidden=!t};
+  function show(s){stage=s;$('home').hidden=s!=='home';$('walk').hidden=s!=='ready'&&s!=='walk';$('done').hidden=s!=='done';$('menu').hidden=true;document.querySelector('meta[name=theme-color]').content={home:'#f6b91f',done:'#b3122a'}[s]||'#000'}
+  function draw(){$('count').textContent=app.count;const p=Math.min(.97,Math.max(0,(app.turned-(app.threshold+30-360))/360));$('arc').setAttribute('stroke-dasharray',`${p*100} 100`)}
+  const save=()=>store.set('walk',JSON.stringify({count:app.count,target,at:Date.now()}));
+
+  function motion(e){const a=e.acceleration,g=e.accelerationIncludingGravity;
+    if(a&&a.x!==null)acc=Math.hypot(a.x,a.y,a.z)/9.81;else if(g&&g.x!==null)acc=Math.abs(Math.hypot(g.x,g.y,g.z)/9.81-1)}
+  function turn(e){
+    if(e.alpha===null||e.beta===null)return;seen=true;
+    if(stage!=='walk')return;
+    const now=performance.now()/1000,counted=app.process(now,track.update(HeadingTracker.fromEvent(e.alpha,e.beta,e.gamma)),acc);
+    if(counted){save();draw();if(app.count>=target)return finish();signal.round();say(`Round ${app.count} done.`)}
+    else if(now-lastUI>.2){lastUI=now;draw()}
+  }
+  function listen(yes){const f=yes?'addEventListener':'removeEventListener';window[f]('deviceorientation',turn);window[f]('devicemotion',motion)}
+
+  async function begin(from){
+    warn('');openAudio(); // must run inside the tap
+    target=Math.min(1008,Math.max(1,Math.round(+$('target').value)||108));$('target').value=target;store.set('target',target);
+    const asks=[window.DeviceOrientationEvent,window.DeviceMotionEvent].filter(c=>c&&c.requestPermission).map(c=>c.requestPermission());
+    let ok=true;try{ok=(await Promise.all(asks)).every(r=>r==='granted')}catch{ok=false}
+    if(!ok)return warn('Motion access was refused, so rounds can’t be counted. Close this page, scan the code again and choose Allow.');
+    app=new RoundCounter();app.count=from;track=new HeadingTracker();seen=false;acc=0;listen(true);
+    const awake=await stayAwake();
+    show('ready');$('of').textContent='of '+target;$('arc').setAttribute('stroke-dasharray','0 100');
+    let left=READY;const tick=()=>{
+      if(left>0){$('count').textContent=left--;say('Put the phone in your pocket. Don’t lock it. Start walking at the signal.');return}
+      clearInterval(timer);
+      if(!seen){stop();show('home');return warn('No movement readings from this device. Open this page on a phone, in Safari or Chrome.')}
+      show('walk');draw();save();signal.go();say(awake?'Walk normally. It’s learning your path.':'Walk normally. This browser may turn the screen off, so set your phone’s auto-lock to a longer time.');
+    };
+    clearInterval(timer);tick();timer=setInterval(tick,1000);
+  }
+  function stop(){clearInterval(timer);listen(false);lock?.release?.().catch(()=>{});lock=null}
+  function finish(){const full=app.count>=target;stop();
+    if(full){store.set('walk','');signal.done()}else save();
+    $('total').textContent=app.count;$('doneText').textContent=full?'rounds complete':`of ${target} rounds`;show('done')}
+
+  // Leaving the page or locking the phone stops the sensors: say so on return.
+  document.addEventListener('visibilitychange',()=>{
+    if(stage!=='walk'&&stage!=='ready')return;
+    if(document.hidden){hiddenAt=Date.now();return}
+    stayAwake();audio?.resume?.();
+    const s=Math.round((Date.now()-hiddenAt)/1000);
+    if(stage==='walk'&&s>1){
+      // The sensors saw nothing, so go by the pace so far and let the person decide.
+      const n=app.roundTime?Math.min(target-app.count,Math.round(s/app.roundTime)):0,time=s<90?`${s} seconds`:`${Math.round(s/60)} minutes`;
+      const why=(`The phone was locked for ${time}, so counting stopped.`+(n?` At your pace that’s about ${n} round${n>1?'s':''}.`:' Check the count is right.'));
+      say('Walk on when you’re ready.');menu(true);clearTimeout(menuTimer);$('why').textContent=why;$('why').hidden=false;
+      if(n){$('missed').hidden=false;$('missed').textContent=`Add ${n} missed round${n>1?'s':''}`;$('missed').onclick=()=>fix(n)}
+    }
+  });
+
+  function menu(open){clearTimeout(menuTimer);$('menu').hidden=!open;$('missed').hidden=$('why').hidden=true;$('end').textContent='End now';if(open)menuTimer=setTimeout(()=>menu(false),10000)}
+  let hold=0;
+  $('walk').addEventListener('pointerdown',e=>{if($('menu').contains(e.target))return;clearTimeout(hold);hold=setTimeout(()=>menu(true),stage==='ready'?600:2000)});
+  for(const n of['pointerup','pointercancel','pointerleave'])$('walk').addEventListener(n,()=>clearTimeout(hold));
+  $('walk').addEventListener('contextmenu',e=>e.preventDefault());
+  const fix=d=>{app.count=Math.max(0,app.count+d);save();draw();if(app.count>=target)finish();else menu(true)};
+  $('minus').onclick=()=>fix(-1);$('plus').onclick=()=>fix(1);$('back').onclick=()=>menu(false);
+  $('end').onclick=()=>{if($('end').textContent==='End now'){menu(true);$('end').textContent=`Tap again to end at ${app.count}`}else finish()};
+
+  const pick=n=>{n=Math.min(1008,Math.max(1,n||108));$('target').value=n;quick()};
+  function quick(){$('quick').innerHTML=[3,11,21,54,108].map(n=>`<button data-n="${n}" aria-pressed="${n===+$('target').value}">${n}</button>`).join('')}
+  $('quick').onclick=e=>{if(e.target.dataset.n)pick(+e.target.dataset.n)};
+  $('less').onclick=()=>pick(+$('target').value-1);$('more').onclick=()=>pick(+$('target').value+1);$('target').oninput=quick;
+  function bellUI(){$('bell').textContent=bell?'On':'Off';$('bell').setAttribute('aria-pressed',bell);$('bellNote').textContent=canVibrate?'Your phone also vibrates.':bell?'Turn the volume up so you can hear it.':'iPhones can’t vibrate from a web page, so you’ll get no signal.'}
+  $('bell').onclick=()=>{bell=!bell;store.set('bell',bell?'on':'off');bellUI();if(bell){openAudio();ring(.6,.9)}};
+  function home(){let w=null;try{w=JSON.parse(store.get('walk'))}catch{}
+    const ok=w&&w.count>0&&w.count<w.target&&Date.now()-w.at<864e5;$('resume').hidden=!ok;
+    if(ok){$('resume').textContent=`Continue from ${w.count} of ${w.target}`;$('resume').onclick=()=>{$('target').value=w.target;begin(w.count)}}show('home')}
+  $('start').onclick=()=>begin(0);$('again').onclick=home;
+  pick(+store.get('target'));bellUI();home();
+}
+</script></body></html>
