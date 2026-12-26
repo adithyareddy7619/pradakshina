@@ -67,7 +67,7 @@ small{font-size:15px}
 <script>
 /* Counts rounds from a heading in degrees. Same logic as RoundCounter.swift. */
 class RoundCounter{
-  constructor(){Object.assign(this,{count:0,heading:0,walking:false,dir:1,pts:[],last:null,act:0,rate:0,walked:0,spin:0,end:null,start:null,sum:0,num:0,marks:[],laps:0,slack:60,levels:[],compared:false,spun:false,roundTime:0,recent:0,tail:0,wLast:0,wHit:null})}
+  constructor(){Object.assign(this,{count:0,heading:0,walking:false,dir:1,pts:[],last:null,act:0,rate:0,walked:0,spin:0,end:null,start:null,from:null,startRate:0,lag:1.5,marks:[],laps:0,slack:60,levels:[],times:[],compared:false,spun:false,roundTime:0,recent:0,tail:0,wLast:0,wHit:null})}
   get jogging(){return this.act>.45} // a jog shakes the phone far harder than a walk or a spin
   get threshold(){return 360*(this.laps+1)-this.slack}
   get done(){return this.turned-360*this.laps}
@@ -84,7 +84,7 @@ class RoundCounter{
     this.walking=this.act>.03||Math.abs(this.rate)>5;
     if(this.walking)this.walked+=dt;
     if(this.start===null){
-      if(this.walking&&this.walked>.5){this.sum+=this.heading;this.num++;if(this.walked>=2.5)this.start=this.sum/this.num}
+      if(this.walking&&this.walked>.5)this.findStart(t);
       return false}
     const e=this.end,p=this.pts[this.pts.length-1];
     if(e&&(t>e.by||(e.cw?this.corrected>=e.h:this.corrected<=e.h)))this.end=null;
@@ -93,6 +93,17 @@ class RoundCounter{
     if(!this.compared)this.compare();
     return this.check();
   }
+  findStart(t){
+    const f=this.from??={t,sum:0,num:0,h:this.heading};f.sum+=this.heading;f.num++;
+    if(this.walked<2.5)return;
+    this.start=f.sum/f.num;this.startRate=(this.heading-f.h)/(t-f.t);this.startTime=t;
+    // In a tight circle a lot of turning is already done by now, so work back to the first step.
+    if(Math.abs(this.startRate)>35){this.start-=.8*this.startRate;this.lag=.7}
+  }
+  // Rounds so quick that they turn as fast as a spin. Then every full turn is a round.
+  get tight(){return this.first?Math.abs(this.startRate)>40:this.recent<9}
+  // Degrees per second this person normally turns, judged from before the time t.
+  usual(p){return this.first?(p.t-this.startTime>2.5?(p.h-this.start)/(p.t-this.startTime+1):this.startRate):this.dir*360/this.recent}
   compare(){
     const v=this.levels;while(v.length<24&&this.turned>=(v.length+1)*15)v.push(this.walked);
     const m=this.marks;while(this.turned>=(m.length+1)*45)m.push(this.walked);
@@ -106,31 +117,30 @@ class RoundCounter{
   }
   // Round one timed how long is left after each heading, so aim just ahead of the start line.
   // A spin in those rounds spoils the timings, so then assume an even circle.
-  setTail(){const at=this.spun?this.roundTime*(1-this.slack/360)+1.5:this.levels[Math.round((360-this.slack)/15)-1];this.tail=Math.min(Math.max(this.roundTime-at-.4,0),.35*this.roundTime)}
+  setTail(){const at=this.spun?this.roundTime*(1-this.slack/360)+this.lag:this.levels[Math.round((360-this.slack)/15)-1];this.tail=Math.min(Math.max(this.roundTime-at-.4,0),.35*this.roundTime)}
   check(){
     if(this.turned<this.threshold){if(this.turned<this.threshold-20)this.wHit=null;return false}
     if(this.wHit===null)this.wHit=this.walked;
     const since=this.walked-this.wLast,at=this.wHit,r=this.pts.find(p=>p.t>=this.last-2.5);
-    if(!this.jogging&&r&&Math.abs(this.corrected-r.h)>150+(this.recent?900/this.recent:0))return false;
+    if(!this.jogging&&!this.tight&&r&&Math.abs(this.corrected-r.h)>150+(this.recent?900/this.recent:0))return false;
     if(this.first){
-      const whole=(at-1.5)*360/(360-this.slack);
-      if(since<3||this.walked-at<Math.max(0,whole-at-.4))return false;
+      const whole=(at-this.lag)*360/(360-this.slack);
+      if(since<2.5||this.walked-at<Math.max(0,whole-at-.4))return false;
       this.roundTime=since;this.setTail();
     }else{
-      if(since<Math.max(3,.3*Math.min(this.roundTime,this.recent)))return false;
+      if(since<Math.max(2,.3*Math.min(this.roundTime,this.recent)))return false;
       const pace=(at-this.wLast)/Math.max(this.roundTime-this.tail,1);
       if(this.walked-at<this.tail*Math.min(Math.max(pace,.3),1.3))return false;
     }
-    this.recent=since;this.count++;this.laps++;this.wLast=this.walked;this.wHit=null;return true;
+    this.times=[since,...this.times].slice(0,3);this.recent=[...this.times].sort((a,b)=>a-b)[this.times.length>>1];this.count++;this.laps++;this.wLast=this.walked;this.wHit=null;return true;
   }
   removeSpin(now){
     const win=Math.min(6,Math.max(5,.3*this.roundTime));this.pts=this.pts.filter(p=>p.t>=now-win);
     const h=this.pts.map(p=>p.h);if(!h.length)return;
-    if(this.jogging)return;
+    if(this.jogging||this.tight)return;
     const lo=Math.min(...h),hi=Math.max(...h),c=this.corrected;let from;
     // Going round at the usual pace isn't a spin, however small the circle.
-    const usual=t=>this.recent?this.dir*360*(now-t)/this.recent:0;
-    const spun=s=>this.pts.some(p=>s*(c-p.h)>=300&&s*(c-p.h-usual(p.t))>=90);
+    const spun=s=>this.pts.some(p=>s*(c-p.h)>=300&&s*(c-p.h-this.usual(p)*(now-p.t))>=90);
     if(spun(1)){this.spin-=360;from=lo}else if(spun(-1)){this.spin+=360;from=hi}else return;
     this.pts.length=h.lastIndexOf(from)+1;this.end={h:from,cw:from===lo,by:now+5};
     if(!this.compared)this.spun=true;if(this.turned<this.threshold)this.wHit=null;
