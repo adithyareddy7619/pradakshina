@@ -25,6 +25,7 @@ button[aria-pressed=true]{background:#f2b632;border-color:#f2b632;color:#4a0710}
 #quick{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
 .row{display:flex;align-items:center;justify-content:space-between;gap:12px}
 ol{padding-left:1.3em;display:grid;gap:6px}
+.warn{border:2px solid #f2b632;border-radius:14px;padding:10px 14px;text-align:center;line-height:1.35}.warn b{color:#f7c04a;font-size:20px}
 .note{background:#fff1d0;color:#4a0710;border-radius:14px;padding:12px 14px}
 small{font-size:15px}
 #walk,#done{position:fixed;inset:0;background:#000;color:#ffe9c4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;text-align:center;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
@@ -43,6 +44,7 @@ small{font-size:15px}
   <p>Counts your rounds while you walk. Choose how many:</p></header>
   <div id="num"><button id="less" aria-label="One less">−</button><input id="target" type="number" inputmode="numeric" min="1" max="1008" value="108" aria-label="Number of rounds"><button id="more" aria-label="One more">+</button></div>
   <div id="quick"></div>
+  <p class="warn"><b>Don’t press the side button.</b><br>Just put the phone in your pocket.</p>
   <button class="go" id="start">Start</button>
   <button id="resume" hidden></button>
   <div class="row"><span>Bell for each round<br><small id="bellNote"></small></span><button id="bell" aria-pressed="true">On</button></div>
@@ -52,7 +54,7 @@ small{font-size:15px}
     <li>Put the phone straight in your pocket or bag. The page keeps itself awake and ignores touches.</li>
     <li>Start walking when you get the signal. You get a short signal for every round and a long one at the end.</li>
   </ol>
-  <p><small>Just don't press the side button: a locked phone can't count. If it happens, unlock it and the page helps you add the missed rounds. Nothing about you or your walk leaves this phone.</small></p>
+  <p><small>A locked phone can't count. If you press the side button by mistake, unlock the phone and this page helps you add the missed rounds. Nothing about you or your walk leaves this phone.</small></p>
 </main>
 <section id="walk" hidden>
   <div id="ring"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" fill="none" stroke="#33151a" stroke-width="5"/><circle id="arc" cx="50" cy="50" r="46" fill="none" stroke="#f6b91f" stroke-width="5" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100"/></svg>
@@ -206,7 +208,7 @@ class HeadingTracker{
     const awake=await stayAwake();
     show('ready');$('of').textContent='of '+target;$('arc').setAttribute('stroke-dasharray','0 100');
     let left=READY;const tick=()=>{
-      if(left>0){$('count').textContent=left--;say('Put the phone in your pocket. Don’t lock it. Start walking at the signal.');return}
+      if(left>0){$('count').textContent=left--;say('Put the phone in your pocket without pressing the side button. Start walking at the signal.');return}
       clearInterval(timer);
       if(!seen){stop();show('home');return warn('No movement readings from this device. Open this page on a phone, in Safari or Chrome.')}
       show('walk');draw();save();signal.go();say(awake?'Walk normally. It’s learning your path.':'Walk normally. This browser may turn the screen off, so set your phone’s auto-lock to a longer time.');
